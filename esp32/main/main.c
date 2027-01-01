@@ -21,7 +21,7 @@
 
 static pn5180_t s_pn5180;
 static bool s_have_previous = false;
-static watermeter_reading_t s_previous;
+static watermeter_reading_t s_previous; // last valid reading, misses are not stored
 
 static void obtain_time(void)
 {
@@ -42,10 +42,9 @@ static void obtain_time(void)
     }
 }
 
+// Both readings must be valid.
 static bool reading_changed(const watermeter_reading_t *a, const watermeter_reading_t *b)
 {
-    if (a->decode_valid != b->decode_valid) return true;
-    if (!a->decode_valid) return false; // both invalid: nothing to compare
     if (fabs(a->volume_m3 - b->volume_m3) > 0.00005) return true;
     return a->year != b->year || a->month != b->month || a->day != b->day;
 }
@@ -69,11 +68,16 @@ static void poll_and_publish(void)
                  reading.volume_m3, reading.year, reading.month, reading.day);
     }
 
-    bool changed = s_have_previous && reading_changed(&reading, &s_previous);
+    // Compare with the last valid reading, so that a miss in between
+    // doesn't make the next good read look like a change.
+    bool valid = reading.uid_match && reading.decode_valid;
+    bool changed = valid && s_have_previous && reading_changed(&reading, &s_previous);
     mqtt_app_publish_reading(&reading, changed);
 
-    s_previous = reading;
-    s_have_previous = true;
+    if (valid) {
+        s_previous = reading;
+        s_have_previous = true;
+    }
 
     // Capture a full 512-byte tag dump only when the known daily record
     // just rolled over (once/day, not every poll) — feeds
@@ -83,7 +87,7 @@ static void poll_and_publish(void)
     // without the always-on 5-minute polling a one-off investigation
     // needed (see 6c774e8, retired in cf30619). Re-runs its own
     // inventory, independent of watermeter.c's decode above.
-    if (changed && reading.decode_valid) {
+    if (changed) {
         uint8_t uid_lsb[8];
         if (pn5180_iso15693_get_inventory(&s_pn5180, uid_lsb) == ISO15693_EC_OK) {
             static uint8_t dump[WATERMETER_DEBUG_DUMP_BYTES];

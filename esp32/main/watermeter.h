@@ -23,14 +23,17 @@ typedef struct {
 
 // Hard-reboots and initializes the PN5180, verifies it responds
 // (product version != 0xFF), and enables the RF field. Call once
-// after pn5180_init().
+// after pn5180_init(); watermeter_read() calls it again to recover.
 esp_err_t watermeter_init(pn5180_t *dev);
 
-// Polls for a tag and, if found, decodes the daily-log record.
-// Returns false only on a communication error re-arming the RF field
-// (not simply "no tag nearby", which is tag_present=false with a true
-// return — the meter reader is expected to sit right next to the
-// meter, so "no tag" is itself worth reporting, not an error).
+// Polls for the meter's tag and decodes the daily-log record, retrying
+// up to WATERMETER_READ_ATTEMPTS times (see globals.h) before giving up.
+// Blocks for the retry delays, so up to ~10 s when no tag answers.
+// On failure *out describes the last attempt. Returns false only if that
+// attempt was a communication error (not simply "no tag nearby", which
+// is tag_present=false with a true return — the meter reader is expected
+// to sit right next to the meter, so "no tag" is itself worth
+// reporting, not an error).
 bool watermeter_read(pn5180_t *dev, watermeter_reading_t *out);
 
 #ifdef __cplusplus

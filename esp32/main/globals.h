@@ -58,6 +58,12 @@
 // via ESP32-C6 + PN5180".
 #define POLL_INTERVAL_MS  (30 * 60 * 1000)  // 30 minutes
 
+// Attempts per poll before a miss is published, and the wait between
+// them. The first read after boot can get no answer from the tag
+// (seen 2026-09-17), which used to cost a whole POLL_INTERVAL_MS.
+#define WATERMETER_READ_ATTEMPTS   6
+#define WATERMETER_RETRY_DELAY_MS  2000
+
 extern char ip_str[IP_STR_LEN];
 extern char hostname[HOSTNAME_LEN];
 extern char current_ssid[SSID_LEN];
